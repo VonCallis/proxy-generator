@@ -1,0 +1,17 @@
+{
+  "apis": [
+    {
+      "name": "ProxyScrape",
+      "url": "https://api.proxyscrape.com/v2/?request=getproxies&protocol={protocol}&timeout=10000&country=all&ssl=all&anonymity=all",
+      "format": "text"
+    },
+    {
+      "name": "Geonode",
+      "url": "https://proxylist.geonode.com/api/proxy-list?limit=500&page=1&sort_by=lastChecked&sort_type=desc&protocols={protocol}",
+      "format": "json",
+      "data_field": "data"
+    }
+  ],
+  "hosts": [],
+  "infra_manifests": []
+}

@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+.venv/
+
+# saidas geradas
+proxies_*.json
+proxies_*.csv
+proxies_*.txt
+proxies_*.urls.txt
+*.diagnostico.jsonl
+historico_proxies.json
+fontes.json
+
+# editores / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
