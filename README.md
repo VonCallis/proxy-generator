@@ -1,9 +1,18 @@
 # 🌐 Proxy Generator & Validator — harvest, test and export working proxies
 
-Scrape 20+ free proxy sources, validate every candidate with real HTTPS requests, and
-export only the proxies that actually work — as TXT, CSV or JSON, ready for your scraper.
+Builds a working proxy pool for you: scrapes 20+ Brazilian and global free-proxy
+sources, deduplicates, then validates every candidate with real HTTPS requests — latency
+measured end to end, multiple confirmations required, optional target-URL and
+response-text checks — and exports only what survives, as `ip:port` lines for your
+scraper or as CSV/JSON with latency and status.
 
-**Pure Python standard library.** No `pip install`, no dependencies, no API keys.
+Protocols HTTP, SOCKS4 and SOCKS5. Sources can also be local files, TXT/JSON APIs, CIDR
+range scanning or your own infrastructure manifest. Approved proxies are remembered in a
+history file and temporary failures are retried after a cooldown instead of being
+discarded, so repeated runs get better instead of starting from zero.
+
+**Pure Python standard library** — no `pip install`, no dependencies, no API keys, no
+account.
 
 <p>
 <img alt="python" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white">
@@ -137,6 +146,31 @@ python -m unittest discover -v
 - Respect the terms of the sites you access. The tool is for testing your own
   infrastructure, scraping public data within the rules, and geo-testing.
 - Never route credentials through a free proxy.
+
+## Community
+
+<div align="center">
+
+**Code Nexus** — server for source lists, validation rates, proxy pools and scraping
+post-mortems.
+
+<a href="https://discord.gg/codenexus">
+  <img src="https://img.shields.io/discord/1549812486180438108?label=discord&logo=discord&logoColor=white&color=5865F2&style=for-the-badge" alt="Code Nexus on Discord">
+</a>
+
+<br>
+<br>
+
+<a href="https://discord.gg/codenexus">
+  <img src="https://img.shields.io/badge/entrar%20no%20servidor-codenexus-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join codenexus">
+</a>
+
+<br>
+<br>
+
+<a href="https://discord.gg/codenexus"><b>discord.gg/codenexus</b></a>
+
+</div>
 
 ## License
 
