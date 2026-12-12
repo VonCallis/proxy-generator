@@ -13,6 +13,7 @@ from itertools import zip_longest
 from math import gcd
 from pathlib import Path
 import random
+import re
 import socket
 import ssl
 import sqlite3
@@ -36,7 +37,28 @@ SOURCES = (
     'https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/{protocol}/data.txt',
     'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/{protocol}.txt',
     'https://raw.githubusercontent.com/ErcinDedeoglu/proxies/main/proxies/{protocol}.txt',
+    'https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-{protocol}.txt',
+    'https://raw.githubusercontent.com/mmpx12/proxy-list/master/{protocol}.txt',
+    'https://raw.githubusercontent.com/vakhov/fresh-proxy-list/master/{protocol}.txt',
+    # hideip.me publica "ip:porta:Pais"; o parser tolerante extrai o par ip:porta.
+    'https://raw.githubusercontent.com/zloi-user/hideip.me/main/{protocol}.txt',
 )
+# Feeds com nome proprio por protocolo ou de protocolo unico. Passam pelo mesmo
+# validador real, entao um feed morto ou com rotulo errado custa so tempo de teste.
+PROTOCOL_SOURCES = {
+    'http': (
+        'https://raw.githubusercontent.com/roosterkid/openproxylist/main/HTTPS_RAW.txt',
+        'https://raw.githubusercontent.com/clarketm/proxy-list/master/proxy-list-raw.txt',
+        'https://raw.githubusercontent.com/sunny9577/proxy-scraper/master/proxies.txt',
+    ),
+    'socks4': (
+        'https://raw.githubusercontent.com/roosterkid/openproxylist/main/SOCKS4_RAW.txt',
+    ),
+    'socks5': (
+        'https://raw.githubusercontent.com/roosterkid/openproxylist/main/SOCKS5_RAW.txt',
+        'https://raw.githubusercontent.com/hookzof/socks5_list/master/proxy.txt',
+    ),
+}
 TARGET_HOST = 'www.cloudflare.com'
 TARGET_PATH = '/cdn-cgi/trace'
 REFRESH_SECONDS = 60
@@ -65,21 +87,52 @@ def parse_candidates(text, protocol):
     return list(candidates)
 
 
+ADDRESS_PATTERN = re.compile(r'(?<![\d.])((?:\d{1,3}\.){3}\d{1,3}):(\d{1,5})(?![\d.])')
+
+
+def parse_candidates_loose(text, protocol):
+    """Tolerant line parser for public feeds: keeps scheme/credentials when present,
+    and otherwise extracts the first IP:PORT in the line, ignoring trailing fields
+    like ':País', table pipes or protocol labels. parse_candidates stays strict."""
+    candidates = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith(('#', '//')):
+            continue
+        if '://' in line:
+            token = line.split()[0] if ' ' in line else line
+            try:
+                item = sources.endpoint(token, protocol)
+                if sources.public_ipv4(item.host):
+                    candidates[item.render()] = None
+                    continue
+            except ValueError:
+                pass
+        match = ADDRESS_PATTERN.search(line)
+        if not match:
+            continue
+        host, port = match.group(1), int(match.group(2))
+        if sources.public_ipv4(host) and 1 <= port <= 65535:
+            candidates[f'{host}:{port}'] = None
+    return list(candidates)
+
+
 def download_source(url, protocol):
     request = urllib.request.Request(url, headers={'User-Agent': 'ProxyChecker/1.0'})
     with urllib.request.urlopen(request, timeout=20) as response:
-        return parse_candidates(response.read(8_000_000).decode('utf-8', errors='replace'), protocol)
+        return parse_candidates_loose(response.read(8_000_000).decode('utf-8', errors='replace'), protocol)
 
 
 def collect(protocol):
-    batches = [[] for _ in SOURCES]
-    with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
-        futures = {pool.submit(download_source, source.format(protocol=protocol), protocol): index for index, source in enumerate(SOURCES)}
+    feeds = tuple(SOURCES) + tuple(PROTOCOL_SOURCES.get(protocol, ()))
+    batches = [[] for _ in feeds]
+    with ThreadPoolExecutor(max_workers=min(len(feeds), 16)) as pool:
+        futures = {pool.submit(download_source, source.format(protocol=protocol), protocol): index for index, source in enumerate(feeds)}
         for future in as_completed(futures):
             try:
                 batches[futures[future]] = future.result()
             except Exception as exc:
-                print(f'[fonte indisponível] {SOURCES[futures[future]]}: {exc}')
+                print(f'[fonte indisponível] {feeds[futures[future]]}: {exc}')
     return list(dict.fromkeys(candidate for batch in batches for candidate in batch))
 
 
@@ -140,13 +193,13 @@ def build_candidates(protocol, mode, files=(), urls=(), numeric_count=1000, netw
     groups = {}
     def daily(key, loader):
         return cache.cached(key, loader, ttl=refresh_seconds, force=force_refresh) if cache else loader()
-    if websites and mode in ('misto', 'sites'):
+    if websites and mode in ('misto', 'sites', 'completo'):
         options = {'origins': origins} if origins is not None else {}
         options.update(expand=expanded, refresh_seconds=refresh_seconds)
         if countries != 'br':
             options['countries'] = countries
         groups['sites BR' if countries == 'br' else 'sites globais'] = sites_proxy.collect_sites(protocol, cache, force_refresh, **options)
-    if mode in ('misto', 'listas'):
+    if mode in ('misto', 'listas', 'completo'):
         groups['listas'] = daily(f'listas:{protocol}', lambda: collect(protocol))
         if urls:
             with ThreadPoolExecutor(max_workers=min(len(urls), 8)) as pool:
@@ -162,7 +215,7 @@ def build_candidates(protocol, mode, files=(), urls=(), numeric_count=1000, netw
         groups['arquivos'] = merge_candidates(*(
             sources.resolve_entries(Path(path).read_text(encoding='utf-8-sig', errors='replace').splitlines(), protocol) for path in files
         ))
-    if mode in ('misto', 'apis'):
+    if mode in ('misto', 'apis', 'completo'):
         identity = hashlib.sha256(json.dumps(apis, sort_keys=True).encode()).hexdigest()
         groups['APIs'] = daily(f'apis:{identity}:{protocol}', lambda: sources.collect_apis(apis, protocol)) if apis else []
     if mode in ('misto', 'dns'):
@@ -462,7 +515,7 @@ def main():
     parser.add_argument('--conexoes', type=connection_limit, default=40, help=f'testes simultâneos (padrão: 40, máximo: {MAX_WORKERS})')
     parser.add_argument('--confirmacoes', type=positive, default=2, help='requisições aprovadas por proxy antes de salvar (padrão: 2)')
     parser.add_argument('--saida', type=Path, help='arquivo TXT de saída (um IP:PORTA por linha)')
-    parser.add_argument('--modo', choices=('sites', 'misto', 'listas', 'numerico', 'arquivos', 'apis', 'dns', 'historico', 'infra'), default='sites', help='origem dos candidatos (padrão: sites do Brasil)')
+    parser.add_argument('--modo', choices=('sites', 'completo', 'misto', 'listas', 'numerico', 'arquivos', 'apis', 'dns', 'historico', 'infra'), default='sites', help='origem dos candidatos (padrão: sites; completo = sites + listas + APIs, máximo volume)')
     parser.add_argument('--entrada', type=Path, action='append', default=[], help='arquivo de candidatos; pode repetir esta opção')
     parser.add_argument('--fonte', type=source_url, action='append', default=[], help='URL extra de lista TXT; aceita {protocol}; pode repetir')
     parser.add_argument('--candidatos', type=numeric_limit, default=1000, help='pares numéricos por rodada (padrão: 1000, máximo: 100000)')

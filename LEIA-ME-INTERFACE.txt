@@ -1,0 +1,36 @@
+ARES PROXY — interface grafica + executavel
+============================================
+
+O QUE MUDOU NO MOTOR
+- Fontes de lista: de 4 para 8 feeds templados + feeds por protocolo
+  (roosterkid, hookzof, clarketm, sunny9577...). Total: 11 feeds HTTP,
+  9 SOCKS4 e 10 SOCKS5, alem dos 16 sites BR + 5 globais que ja existiam.
+- Parser tolerante para os feeds novos: aceita "ip:porta:Pais", tabelas com
+  "|" e rotulos de protocolo, extraindo o par ip:porta. O parser estrito
+  antigo continua igual (os testes dependem dele).
+- Novo modo "completo" = sites + listas + APIs (sem geracao numerica, que
+  tem baixa taxa de acerto). E o modo que a interface usa, para volume maximo.
+- Tudo passa pelo MESMO validador real (2 confirmacoes HTTPS, IP de saida,
+  latencia). Feed morto ou rotulo errado so custa tempo de teste; nao aprova.
+
+COMO USAR A INTERFACE (sem compilar)
+  python ares_proxy.py
+Precisa de Python 3.10+ e do customtkinter:
+  pip install -r requirements.txt
+
+COMO GERAR O EXECUTAVEL (.exe)
+  Dois cliques em build_exe.bat
+O .exe sai em:  dist\ARES Proxy.exe
+(Um unico .exe: a propria interface roda o motor por dentro.)
+
+DICAS PARA CAPTAR MAIS PROXIES
+- Latencia: 170 ms e rigoroso demais para proxy gratis. A interface ja vem
+  com 3000 ms. Suba para 5000 se quiser ainda mais aprovados.
+- "Permitir saida repetida": ligado por padrao na interface = mais volume.
+  Desligue se precisar de IPs de saida todos distintos.
+- Conexoes: 120 por padrao (maximo 200). Mais conexoes = testa mais rapido.
+- Paises "Todos" inclui os feeds globais; "Brasil" restringe os sites ao BR
+  (as listas globais continuam entrando, pois nao sao filtradas por pais).
+
+O estado (proxies ja testados) continua em estado_proxy.sqlite3 / D:\ProxyGerador.
+Aprovados ficam bloqueados para nao repetir; falhas temporarias voltam depois.

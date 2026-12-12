@@ -11,15 +11,28 @@ range scanning or your own infrastructure manifest. Approved proxies are remembe
 history file and temporary failures are retried after a cooldown instead of being
 discarded, so repeated runs get better instead of starting from zero.
 
-**Pure Python standard library** — no `pip install`, no dependencies, no API keys, no
-account.
+**CLI:** Python standard library only. **Desktop GUI:** CustomTkinter on Windows.
 
 <p>
 <img alt="python" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white">
-<img alt="deps" src="https://img.shields.io/badge/dependencies-none-brightgreen">
+<img alt="deps" src="https://img.shields.io/badge/CLI%20dependencies-none-brightgreen">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-blue">
 <img alt="platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey">
 </p>
+
+
+## ARES Proxy desktop app
+
+![ARES Proxy desktop interface showing protocol selection, latency controls and validation progress](assets/proxy.png)
+
+The Windows interface lets you choose HTTP, SOCKS4 or SOCKS5, set the latency limit and confirmation count, and follow validation progress. Complete mode combines website sources, public feeds and APIs. You can open the output folder from the interface.
+
+With Python 3.10 or later installed:
+
+    python -m pip install -r requirements.txt
+    python ares_proxy.py
+
+To package the desktop app on Windows, run **build_exe.bat**. It writes **dist/ARES Proxy.exe**. See [the desktop guide](LEIA-ME-INTERFACE.txt) for configuration details.
 
 ## Why not just scrape a list
 
