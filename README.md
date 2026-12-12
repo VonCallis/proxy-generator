@@ -23,6 +23,8 @@ discarded, so repeated runs get better instead of starting from zero.
 
 ## ARES Proxy desktop app
 
+[Download ARES Proxy for Windows](https://github.com/hisigma/proxy-generator/releases/download/v1.0.0/ARES-Proxy.exe)
+
 ![ARES Proxy desktop interface showing protocol selection, latency controls and validation progress](assets/proxy.png)
 
 The Windows interface lets you choose HTTP, SOCKS4 or SOCKS5, set the latency limit and confirmation count, and follow validation progress. Complete mode combines website sources, public feeds and APIs. You can open the output folder from the interface.
