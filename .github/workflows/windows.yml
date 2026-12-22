@@ -1,0 +1,61 @@
+name: Publicar ARES Proxy para Windows
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: Instalar dependências
+        run: python -m pip install -r requirements.txt customtkinter==6.0.0 pyinstaller==6.22.3
+      - name: Rodar testes offline
+        run: python -m unittest discover
+      - name: Empacotar interface e motor
+        run: python -m PyInstaller --clean --noconfirm ares_proxy.spec
+      - name: Conferir motor empacotado e gerar SHA-256
+        shell: pwsh
+        run: |
+          Rename-Item -LiteralPath 'dist/ARES Proxy.exe' -NewName ARES-Proxy.exe
+          python -c "import subprocess; p = subprocess.run(['dist/ARES-Proxy.exe', '--engine', '--help'], capture_output=True, timeout=60, check=True); assert b'--protocolo' in p.stdout and b'--faixa' not in p.stdout"
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no teste do executável' }
+          $hash = (Get-FileHash dist/ARES-Proxy.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  ARES-Proxy.exe" | Set-Content dist/ARES-Proxy.exe.sha256 -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ares-windows-x64
+          path: dist/ARES-Proxy.exe*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ares-windows-x64
+      - name: Publicar executável verificado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check ARES-Proxy.exe.sha256
+          gh release create "$GITHUB_REF_NAME" ARES-Proxy.exe ARES-Proxy.exe.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "ARES Proxy $GITHUB_REF_NAME • Windows x64" \
+            --notes "Baixe **ARES-Proxy.exe** para Windows de 64 bits. A interface e o motor estão incluídos no arquivo. Não é preciso instalar Python. Para conferir a integridade do download, compare o SHA-256 com o arquivo anexo."
