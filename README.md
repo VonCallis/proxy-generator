@@ -1,4 +1,10 @@
-# 🌐 Proxy Generator & Validator — harvest, test and export working proxies
+# ARES Proxy
+
+Configure a coleta e acompanhe a validação de proxies HTTP, SOCKS4 e SOCKS5 em uma única janela. O painel mostra o progresso da busca, a latência e o IP de saída de cada proxy aprovado.
+
+![Painel do ARES Proxy com sete de dez proxies aprovados, tabela de latências e log de validação](assets/ares-painel.png)
+
+*Demonstração da interface com endereços e tempos de resposta fictícios.*
 
 Builds a working proxy pool for you: scrapes Brazilian and global free-proxy
 sources, deduplicates, then validates every candidate with real HTTPS requests —
@@ -34,7 +40,7 @@ progressiva, então execuções repetidas melhoram em vez de recomeçar do zero.
 
 ## Aplicativo desktop ARES Proxy
 
-![Interface desktop do ARES Proxy com seleção de protocolo, controles de latência e progresso da validação](assets/proxy.png)
+![Tela inicial do ARES Proxy com seleção de protocolo, país, limite de latência e meta de aprovados](assets/ares-inicio.png)
 
 A interface do Windows permite escolher HTTP, SOCKS4 ou SOCKS5, definir o limite de
 latência, a quantidade, as conexões simultâneas e as confirmações por proxy, e acompanhar
