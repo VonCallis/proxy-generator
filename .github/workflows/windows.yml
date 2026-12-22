@@ -1,5 +1,11 @@
 name: Publicar ARES Proxy para Windows
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag existente para publicar (ex. v1.1.0)
+        required: true
+        type: string
   push:
     tags: ['v*.*.*']
 
@@ -15,6 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -52,10 +59,12 @@ jobs:
           name: ares-windows-x64
       - name: Publicar executável verificado
         env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           sha256sum --check ARES-Proxy.exe.sha256
-          gh release create "$GITHUB_REF_NAME" ARES-Proxy.exe ARES-Proxy.exe.sha256 \
+          gh release create "$RELEASE_TAG" ARES-Proxy.exe ARES-Proxy.exe.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "ARES Proxy $GITHUB_REF_NAME • Windows x64" \
+            --title "ARES Proxy $RELEASE_TAG • Windows x64" \
             --notes "Baixe **ARES-Proxy.exe** para Windows de 64 bits. A interface e o motor estão incluídos no arquivo. Não é preciso instalar Python. Para conferir a integridade do download, compare o SHA-256 com o arquivo anexo."
