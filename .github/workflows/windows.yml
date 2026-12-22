@@ -50,6 +50,9 @@ jobs:
 
   publish:
     needs: build
+    concurrency:
+      group: publish-${{ inputs.tag || github.ref_name }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -64,6 +67,18 @@ jobs:
         run: |
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           sha256sum --check ARES-Proxy.exe.sha256
+          # A tag update or manual retry can target a release that already exists.
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft > release.json; then
+            jq -e '.isDraft == false' release.json >/dev/null || {
+              echo "::error::An existing draft needs manual review."
+              exit 1
+            }
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --pattern ARES-Proxy.exe --pattern ARES-Proxy.exe.sha256 --dir published
+            (cd published && sha256sum ARES-Proxy.exe | diff --strip-trailing-cr -u ARES-Proxy.exe.sha256 -)
+            echo "::notice::Verified existing release $RELEASE_TAG. No files changed."
+            exit 0
+          fi
           gh release create "$RELEASE_TAG" ARES-Proxy.exe ARES-Proxy.exe.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "ARES Proxy $RELEASE_TAG • Windows x64" \
