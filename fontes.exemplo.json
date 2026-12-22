@@ -10,8 +10,28 @@
       "url": "https://proxylist.geonode.com/api/proxy-list?limit=500&page=1&sort_by=lastChecked&sort_type=desc&protocols={protocol}",
       "format": "json",
       "data_field": "data"
+    },
+    {
+      "name": "Exemplo - API propria com token (troque a URL)",
+      "url": "https://proxies.exemplo.com.br/api/v1/list?protocol={protocol}&status=alive",
+      "format": "auto",
+      "data_field": "resultado.itens",
+      "headers": {
+        "X-Cliente": "proxy-generator"
+      },
+      "headers_env": {
+        "Authorization": "PROXY_API_TOKEN"
+      }
+    },
+    {
+      "name": "Exemplo - pool com usuario e senha (troque a URL)",
+      "url": "https://pool.exemplo.com.br/export?protocol={protocol}",
+      "format": "json",
+      "data_field": "proxies"
     }
   ],
-  "hosts": [],
+  "hosts": [
+    "socks5://proxy.exemplo.com.br:1080"
+  ],
   "infra_manifests": []
 }

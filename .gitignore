@@ -1,18 +1,45 @@
+# Python
 __pycache__/
 *.py[cod]
+*.pyo
 .venv/
+venv/
 
-# saidas geradas
+# Saidas geradas pelo gerador (TXT, relatorios, URLs e diagnostico)
+proxies_*.txt
 proxies_*.json
 proxies_*.csv
-proxies_*.txt
 proxies_*.urls.txt
+proxies_*.diagnostico.jsonl
+*.urls.txt
 *.diagnostico.jsonl
+
+# Estado, historico e configuracao local
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+estado_db
+estado_db*
 historico_proxies.json
 fontes.json
+candidatos.txt
 
-# editores / OS
+# Infra propria gerada por infra_proxy.py
+infra_gerada/
+
+# Build do executavel (PyInstaller)
+build/
+dist/
+
+# Editores / OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Amostras versionadas: nao sao artefatos, continuam rastreadas
+!aprovados.json
+!aprovados.txt
+!verificacao_independente.json
+!resultados/
+!resultados/**

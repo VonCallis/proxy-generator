@@ -18,6 +18,7 @@ from fontes_proxy import endpoint
 
 
 IDENTITY_URLS = ('https://www.cloudflare.com/cdn-cgi/trace', 'https://api.ipify.org?format=json')
+PREPARE_TIMEOUT_MS = 15000
 
 
 class RequestFailure(ConnectionError):
@@ -55,14 +56,50 @@ class ValidationResult:
 
 
 def validate_url(value):
-    parsed = urlsplit(value)
+    if not isinstance(value, str):
+        raise ValueError('informe uma URL HTTP/HTTPS')
+    if any(ord(character) < 32 or ord(character) == 127 for character in value):
+        raise ValueError('URL inválida')
+    try:
+        parsed = urlsplit(value)
+    except ValueError as exc:
+        raise ValueError('URL inválida') from exc
     if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username is not None:
         raise ValueError('informe uma URL HTTP/HTTPS sem credenciais embutidas')
-    if any(character in value for character in ('\r', '\n', '\x00')):
-        raise ValueError('URL inválida')
-    if parsed.port is not None and not 1 <= parsed.port <= 65535:
+    if any(character.isspace() for character in parsed.hostname):
+        raise ValueError('host inválido na URL')
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError('porta de destino inválida') from exc
+    if port is not None and not 1 <= port <= 65535:
         raise ValueError('porta de destino inválida')
+    try:
+        parsed.hostname.encode('idna')
+    except UnicodeError as exc:
+        raise ValueError('host inválido na URL') from exc
     return value
+
+
+def ascii_host(parsed):
+    """Normaliza o hostname da URL para ASCII (IDNA), rejeitando hosts inválidos."""
+    host = parsed.hostname
+    if not host:
+        raise ValueError('URL sem host')
+    if any(character.isspace() for character in host):
+        raise ValueError('host inválido na URL')
+    try:
+        return host.encode('idna').decode('ascii')
+    except UnicodeError as exc:
+        raise ValueError('host inválido na URL') from exc
+
+
+def is_ipv6_literal(host):
+    try:
+        ipaddress.IPv6Address(host)
+    except ValueError:
+        return False
+    return True
 
 
 def set_deadline(sock, deadline):
@@ -83,7 +120,12 @@ class DeadlineReader(io.RawIOBase):
 
     def readinto(self, buffer):
         set_deadline(self.sock, self.deadline)
-        return self.sock.recv_into(buffer)
+        recv_into = getattr(self.sock, 'recv_into', None)
+        if recv_into is None:
+            data = self.sock.recv(len(buffer))
+            buffer[:len(data)] = data
+            return len(data)
+        return recv_into(buffer)
 
 
 class ResponseSocket:
@@ -91,7 +133,7 @@ class ResponseSocket:
         self.sock = sock
         self.deadline = deadline
 
-    def makefile(self, *args):
+    def makefile(self, *args, **kwargs):
         return io.BufferedReader(DeadlineReader(self.sock, self.deadline))
 
 
@@ -105,25 +147,40 @@ class Transport:
         started = time.monotonic()
         deadline = started + max_ms / 1000
         stage = 'tcp'
+        item = None
+        if candidate:
+            try:
+                item = endpoint(candidate, protocol)
+            except (TypeError, ValueError) as exc:
+                raise RequestFailure('endpoint_invalido', 'tcp') from exc
         try:
             for redirect in range(6):
                 parsed = urlsplit(url)
-                host = parsed.hostname.encode('idna').decode('ascii')
+                try:
+                    host = ascii_host(parsed)
+                except ValueError as exc:
+                    raise RequestFailure('url_invalida', 'tcp') from exc
                 port = parsed.port or (443 if parsed.scheme == 'https' else 80)
-                item = endpoint(candidate, protocol) if candidate else None
-                connect_host = item.host if item else socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+                connect_host = item.host if item else host
                 connect_port = item.port if item else port
                 seconds = deadline - time.monotonic()
                 if seconds <= 0:
                     raise TimeoutError()
                 stage = 'tcp'
+                forward_http = item is not None and protocol == 'http' and parsed.scheme == 'http'
                 with socket.create_connection((connect_host, connect_port), timeout=seconds) as raw:
                     secure = None
                     try:
-                        forward_http = item is not None and protocol == 'http' and parsed.scheme == 'http'
                         if item and not forward_http:
                             stage = 'proxy'
-                            ipv4 = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0] if protocol == 'socks4' else None
+                            ipv4 = None
+                            if protocol == 'socks4':
+                                if is_ipv6_literal(host):
+                                    raise RequestFailure('destino_invalido', stage)
+                                answers = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+                                if not answers:
+                                    raise RequestFailure('destino_invalido', stage)
+                                ipv4 = answers[0][4][0]
                             self.negotiate(raw, protocol, host, ipv4, deadline, item.username, item.password, destination_port=port)
                         connection = raw
                         if parsed.scheme == 'https':
@@ -137,7 +194,9 @@ class Transport:
                         path = quote(parsed.path or '/', safe="/%:@!$&'()*+,;=-._~")
                         if parsed.query:
                             path += '?' + quote(parsed.query, safe="=&%/:?@!$'()*+,;~-._")
-                        authority = host + (f':{port}' if parsed.port is not None else '')
+                        authority = f'[{host}]' if ':' in host else host
+                        if parsed.port is not None:
+                            authority += f':{port}'
                         request_path = f'http://{authority}{path}' if forward_http else path
                         auth = ''
                         if forward_http and item.username is not None:
@@ -151,10 +210,15 @@ class Transport:
                             response.begin()
                             headers = {name.lower(): value for name, value in response.getheaders()}
                             status = response.status
+                            if item is not None and forward_http and status == 407:
+                                raise RequestFailure('autenticacao', stage, 407)
                             if status in (301, 302, 303, 307, 308) and headers.get('location'):
                                 if redirect == 5:
                                     raise RequestFailure('redirecionamentos_excedidos', stage, status)
-                                url = validate_url(urljoin(url, headers['location']))
+                                try:
+                                    url = validate_url(urljoin(url, headers['location']))
+                                except ValueError as exc:
+                                    raise RequestFailure('redirecionamento_invalido', stage, status) from exc
                                 continue
                             expected = response.length
                             if expected is not None and expected > body_limit:
@@ -187,14 +251,16 @@ class Transport:
         except ConnectionRefusedError as exc:
             raise RequestFailure('conexao_recusada', stage) from exc
         except ssl.SSLError as exc:
-            raise RequestFailure('erro_tls', stage) from exc
+            text = str(exc).lower()
+            reason = 'timeout' if 'timed out' in text or 'timeout' in text else 'erro_tls'
+            raise RequestFailure(reason, stage) from exc
         except http.client.IncompleteRead as exc:
             raise RequestFailure('resposta_incompleta', stage) from exc
         except (http.client.HTTPException, ValueError) as exc:
             raise RequestFailure('resposta_invalida', stage) from exc
         except OSError as exc:
             text = str(exc).lower()
-            auth = any(word in text for word in ('autentica', 'usuário', 'senha'))
+            auth = any(word in text for word in ('autentica', 'usuário', 'senha', 'authentic', 'credential'))
             reason = 'autenticacao' if auth else ('negociacao_proxy' if stage == 'proxy' else 'erro_rede')
             raise RequestFailure(reason, stage) from exc
 
@@ -204,13 +270,22 @@ def identity(reply, url):
         raise RequestFailure(f'http_{reply.status}', 'ip_saida', reply.status)
     try:
         if 'ipify.org' in url:
-            value = json.loads(reply.body)['ip']
+            payload = json.loads(reply.body)
+            if not isinstance(payload, dict):
+                raise ValueError('resposta de origem inesperada')
+            value = payload['ip']
         else:
-            fields = dict(line.split('=', 1) for line in reply.body.decode('utf-8').splitlines() if '=' in line)
+            fields = {}
+            for line in reply.body.decode('utf-8').splitlines():
+                if '=' in line:
+                    key, _, item = line.partition('=')
+                    fields[key] = item
             if fields.get('h') != 'www.cloudflare.com':
                 raise ValueError('resposta de origem inesperada')
             value = fields['ip']
-        address = ipaddress.ip_address(value)
+        if not isinstance(value, str):
+            raise ValueError('ip de saída inválido')
+        address = ipaddress.ip_address(value.strip())
         if not address.is_global or address.is_multicast or address.is_reserved:
             raise ValueError('saída não pública')
         return str(address)
@@ -233,7 +308,7 @@ class Validator:
         direct_ips = set()
         for url in IDENTITY_URLS:
             try:
-                direct_ips.add(identity(transport.request(None, 'http', url, 15000, 65536), url))
+                direct_ips.add(identity(transport.request(None, 'http', url, PREPARE_TIMEOUT_MS, 65536), url))
             except RequestFailure as exc:
                 raise ValueError(f'verificação da conexão direta falhou em {urlsplit(url).hostname}: {exc.reason}; nenhum candidato foi testado') from exc
         return cls(transport, direct_ips, **kwargs)

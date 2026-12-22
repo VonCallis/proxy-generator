@@ -3,8 +3,6 @@ import tempfile
 import threading
 import time
 import unittest
-import ipaddress
-import random
 import base64
 from pathlib import Path
 from unittest.mock import patch
@@ -53,35 +51,26 @@ class ProxyTests(unittest.TestCase):
                 app.test_batch(['bad:80', '8.8.8.8:80'], 'http', 170, 1, 1, set(), stream, lambda candidate, *args: None if candidate.startswith('bad') else 20, on_approved=lambda candidate, latency: approved.append((candidate, latency)))
         self.assertEqual(approved, [('8.8.8.8:80', 20)])
 
-    def test_numeric_generation_exhausts_small_range_without_duplicates(self):
-        candidates = app.generate_numeric(100, (1080, 8080), ('8.8.8.8/32',), random.Random(7))
-        self.assertEqual(set(candidates), {'8.8.8.8:1080', '8.8.8.8:8080'})
-        self.assertEqual(len(candidates), 2)
-
-    def test_numeric_generation_filters_private_and_reserved_addresses(self):
-        self.assertEqual(app.generate_numeric(10, (80,), ('127.0.0.0/30',), random.Random(1)), [])
-        candidates = app.generate_numeric(100, (1080,), rng=random.Random(1))
-        self.assertEqual(len(candidates), 100)
-        self.assertEqual(len(set(candidates)), 100)
-        self.assertTrue(all(ipaddress.ip_address(c.split(':')[0]).is_global for c in candidates))
-
-    def test_numeric_generation_handles_overlapping_ranges(self):
-        candidates = app.generate_numeric(20, (80, 80), ('8.8.8.8/32', '8.8.8.8/32'), random.Random(2))
-        self.assertEqual(candidates, ['8.8.8.8:80'])
-
     def test_multicast_is_never_treated_as_a_proxy(self):
         self.assertEqual(app.parse_candidates('224.0.0.1:1080', 'socks5'), [])
-        self.assertEqual(app.generate_numeric(10, (1080,), ('224.0.0.0/30',), random.Random(3)), [])
 
     def test_merge_interleaves_sources_and_removes_duplicates(self):
         result = app.merge_candidates(['a', 'b', 'c'], ['a', 'd'], ['e', 'f'])
         self.assertEqual(result, ['a', 'e', 'b', 'd', 'f', 'c'])
 
-    def test_numeric_only_does_not_download_public_lists(self):
-        with patch.object(app, 'collect', side_effect=AssertionError('não deve coletar')):
-            candidates, counts = app.build_candidates('socks5', 'numerico', numeric_count=2, networks=('8.8.8.8/32',), ports=(1080, 1081))
-        self.assertEqual(set(candidates), {'8.8.8.8:1080', '8.8.8.8:1081'})
-        self.assertEqual(counts['numéricos'], 2)
+    def test_cli_rejects_removed_generation_options(self):
+        for flag, value in (('--modo', 'numerico'), ('--faixa', '192.0.2.0/24'),
+                            ('--portas', '80'), ('--candidatos', '1')):
+            with self.subTest(flag=flag), patch('sys.argv', ['gerador_proxy.py', flag, value]), patch('sys.stderr'):
+                with self.assertRaises(SystemExit) as error:
+                    app.main()
+                self.assertEqual(error.exception.code, 2)
+
+    def test_mixed_mode_does_not_invent_candidates(self):
+        with patch.object(app, 'collect', return_value=[]):
+            candidates, counts = app.build_candidates('http', 'misto')
+        self.assertEqual(candidates, [])
+        self.assertNotIn('numéricos', counts)
 
     def test_mixed_inputs_all_reach_same_queue(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -89,7 +78,7 @@ class ProxyTests(unittest.TestCase):
             path.write_text('socks5://8.8.8.8:1080\n9.9.9.9:1080\n127.0.0.1:1080', encoding='utf-8')
             with patch.object(app, 'collect', return_value=['1.1.1.1:1080']):
                 with patch.object(app, 'download_source', return_value=['4.2.2.2:1080']):
-                    candidates, counts = app.build_candidates('socks5', 'misto', files=(path,), urls=('https://example.com/list',), numeric_count=1, networks=('8.8.8.8/32',), ports=(1080,))
+                    candidates, counts = app.build_candidates('socks5', 'misto', files=(path,), urls=('https://example.com/list',))
         self.assertEqual(set(candidates), {'1.1.1.1:1080', '8.8.8.8:1080', '9.9.9.9:1080', '4.2.2.2:1080'})
         self.assertEqual(len(candidates), 4)
         self.assertEqual(counts['arquivos'], 2)

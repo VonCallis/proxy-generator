@@ -8,8 +8,8 @@ O QUE MUDOU NO MOTOR
 - Parser tolerante para os feeds novos: aceita "ip:porta:Pais", tabelas com
   "|" e rotulos de protocolo, extraindo o par ip:porta. O parser estrito
   antigo continua igual (os testes dependem dele).
-- Novo modo "completo" = sites + listas + APIs (sem geracao numerica, que
-  tem baixa taxa de acerto). E o modo que a interface usa, para volume maximo.
+- Novo modo "completo" = sites + listas + APIs.
+  E o modo que a interface usa, para volume maximo.
 - Tudo passa pelo MESMO validador real (2 confirmacoes HTTPS, IP de saida,
   latencia). Feed morto ou rotulo errado so custa tempo de teste; nao aprova.
 
@@ -18,10 +18,48 @@ COMO USAR A INTERFACE (sem compilar)
 Precisa de Python 3.10+ e do customtkinter:
   pip install -r requirements.txt
 
+A TELA
+Coluna da esquerda = controles. Painel da direita = leitura ao vivo.
+
+  Conexao     protocolo (HTTP, SOCKS4, SOCKS5), paises (Todos, Brasil) e
+              busca (Ampla, Normal).
+  Coleta      latencia maxima em ms, meta de aprovados, conexoes simultaneas
+              (max 200), confirmacoes (min 2 por proxy) e a chave
+              "Permitir saida repetida" (mais volume; o mesmo IP de saida
+              pode repetir).
+  Verificacao opcional
+              alvo (URL que o proxy precisa acessar) e texto obrigatorio na
+              resposta. O texto so vale junto com um alvo.
+  Iniciar / Parar
+              Enter inicia quando nada esta rodando; Esc interrompe a coleta
+              e mantem os aprovados ja gravados.
+  Contador    "N de M aprovados": numero grande = aprovados desta rodada,
+              M = meta. A barra fina abaixo acompanha a meta.
+  Aprovados   uma linha por proxy aprovado: protocolo, endereco, latencia em
+              ms e IP de saida. O cabecalho da lista aparece na primeira
+              aprovacao; antes disso a lista mostra o estado vazio.
+  Log do motor
+              saida bruta do motor, linha por linha, igual ao terminal.
+  Rodape      estado atual ("Parado", "coletando fontes e validando",
+              "concluido, meta atingida", "interrompido, parciais salvas"),
+              o ponto de sinal ao lado e o botao "Abrir pasta de saida".
+  Arquivo     no canto superior direito, o nome do TXT desta rodada:
+              proxies_<protocolo>_<data>_<hora>.txt, na pasta atual.
+
+O TXT e escrito pelo motor durante a coleta: interromper com Esc ou fechar a
+janela preserva o que ja foi aprovado. O botao "Abrir pasta de saida" so
+habilita quando o arquivo existe.
+
+Tamanho minimo da janela: 1020 x 700. Abaixo da altura padrao, a coluna de
+controles ganha barra de rolagem propria; os botoes Iniciar e Parar ficam
+sempre visiveis no rodape dela.
+
 COMO GERAR O EXECUTAVEL (.exe)
   Dois cliques em build_exe.bat
 O .exe sai em:  dist\ARES Proxy.exe
-(Um unico .exe: a propria interface roda o motor por dentro.)
+(Um unico .exe: a propria interface roda o motor por dentro. O icone
+ares_proxy.ico e a imagem ares_proxy.png entram no pacote pelo ares_proxy.spec
+e viram o icone da janela.)
 
 DICAS PARA CAPTAR MAIS PROXIES
 - Latencia: 170 ms e rigoroso demais para proxy gratis. A interface ja vem

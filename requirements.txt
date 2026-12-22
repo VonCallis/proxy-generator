@@ -1,1 +1,3 @@
+# A linha de comando (gerador_proxy.py) usa apenas a biblioteca padrao do
+# Python 3.10+. So a interface grafica (ares_proxy.py) precisa deste pacote.
 customtkinter>=5.2.2

@@ -185,6 +185,53 @@ class RefreshTests(unittest.TestCase):
         payload = {'results': [{'ip_address': '8.8.8.8', 'port': 8080, 'protocols': ['HTTP', 'HTTPS'], 'country_code': 'BR', 'is_working': True}, {'ip_address': '9.9.9.9', 'port': 80, 'protocols': ['HTTP'], 'country_code': 'US', 'is_working': True}]}
         self.assertEqual(sites.parse_proxy5(payload, 'http'), ['8.8.8.8:8080'])
 
+    def test_databay_accepts_https_rows_and_rejects_other_pages(self):
+        body = ('<h1>Free Brazil Proxy List</h1>'
+                '<tr><td><button aria-label="Details: https://129.151.38.112:443">https:// 129.151.38.112:443</button></td>'
+                '<td><a title="Supports HTTPS">HTTPS</a></td><td>Elite</td></tr>'
+                '<tr><td><button>131.0.91.158:3128</button></td><td><a title="Supports HTTP">HTTP</a></td><td>Unknown</td></tr>')
+        with patch.object(sites, 'read_site', return_value=body):
+            self.assertEqual(
+                sites.fetch_site('https://databay.com/free-proxy-list/brazil', 'databay', 'http'),
+                ['129.151.38.112:443', '131.0.91.158:3128'],
+            )
+            self.assertEqual(sites.fetch_site('https://databay.com/free-proxy-list/brazil', 'databay', 'socks5'), [])
+
+    def test_country_json_accepts_list_payload_and_country_names(self):
+        payload = [
+            {'ip': '8.8.8.8', 'port': 8080, 'protocol': 'HTTPS', 'country': 'Brazil'},
+            {'ip': '9.9.9.9', 'port': 1080, 'protocols': ['socks5'], 'country_code': 'br'},
+            {'ip': '1.1.1.1', 'port': 80, 'protocol': 'http', 'country': 'Argentina'},
+        ]
+        self.assertEqual(sites.parse_country_json(payload, 'http'), ['8.8.8.8:8080'])
+        self.assertEqual(sites.parse_country_json(payload, 'socks5'), ['9.9.9.9:1080'])
+
+    def test_spys_handles_broken_dictionaries_and_challenge_pages(self):
+        body = "<script>eval(function(){return p}('a=1;b=9;',36,99999,'^^'.split('^'),0,{}))</script>"
+        body += '<tr><td>8.8.8.8<script>document.write(":"+(a^b)+(a^b)+(a^b)+(a^b)+(a^b)+(a^b))</script></td><td>HTTP</td></tr>'
+        self.assertEqual(sites.parse_spys(body, 'http'), [])
+        self.assertEqual(sites.parse_spys('<html><title>Just a moment...</title></html>', 'http'), [])
+        self.assertEqual(sites.parse_spys('não é html', 'http'), [])
+
+    def test_blocked_site_keeps_original_error_when_curl_is_absent(self):
+        import urllib.error
+        blocked = urllib.error.HTTPError('https://exemplo.com/lista', 403, 'Forbidden', {}, None)
+        with patch.object(sites.urllib.request, 'urlopen', side_effect=blocked), \
+                patch.object(sites.shutil, 'which', return_value=None):
+            with self.assertRaises(urllib.error.HTTPError):
+                sites.read_site('https://exemplo.com/lista')
+
+    def test_shared_document_is_downloaded_once_across_adapters(self):
+        body = '{"proxies": [{"ip": "8.8.8.8", "port": 80, "protocol": "HTTP", "country_code": "BR"}]}'
+        definitions = (
+            ('BR', 'https://exemplo.com/lista.json', 'country_json'),
+            ('global', 'https://exemplo.com/lista.json', 'geo_json'),
+        )
+        with patch.object(sites, 'WEBSITES', definitions), patch.object(sites, 'read_site', return_value=body) as reading:
+            values = sites.collect_sites('http', expand=True)
+        self.assertEqual(values, ['8.8.8.8:80'])
+        self.assertEqual(reading.call_count, 1)
+
 
 if __name__ == '__main__':
     unittest.main()
