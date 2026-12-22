@@ -324,9 +324,11 @@ class Validator:
         phase = 'ip_saida'
         try:
             reply = self.transport.request(candidate, protocol, url, max_ms, 65536)
-            exit_ip = identity(reply, url)
-            if exit_ip in self.direct_ips:
+            observed_ip = identity(reply, url)
+            if observed_ip in self.direct_ips:
+                # A reprovação vai para o diagnóstico. Não propague o IP direto.
                 raise RequestFailure('mesma_saida', 'ip_saida')
+            exit_ip = observed_ip
             latency = reply.latency_ms
             if self.target:
                 phase = 'alvo'

@@ -37,9 +37,8 @@ dist/
 .DS_Store
 Thumbs.db
 
-# Amostras versionadas: nao sao artefatos, continuam rastreadas
-!aprovados.json
-!aprovados.txt
-!verificacao_independente.json
-!resultados/
-!resultados/**
+# Relatorios e listas locais, inclusive os nomes usados nas primeiras versoes
+/aprovados.json
+/aprovados.txt
+/verificacao_independente.json
+/resultados/

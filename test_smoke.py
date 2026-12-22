@@ -172,7 +172,7 @@ class ModoArquivosOfflineTests(unittest.TestCase):
         from validacao_proxy import ValidationResult
 
         class ValidadorFalso:
-            direct_ips = {'203.0.113.7'}
+            direct_ips = {'203.0.113.7', '9.9.9.9'}
 
             def __call__(self, candidate, protocol, max_ms, target_ip=None):
                 return ValidationResult(
@@ -184,7 +184,7 @@ class ModoArquivosOfflineTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as pasta:
             candidatos = Path(pasta) / 'candidatos.txt'
-            candidatos.write_text('93.184.216.34:8080\n8.8.8.8:3128\n', encoding='utf-8')
+            candidatos.write_text('user:pw@9.9.9.9:80\n93.184.216.34:8080\n8.8.8.8:3128\n', encoding='utf-8')
             saida = Path(pasta) / 'saida.txt'
             estado = Path(pasta) / 'estado.sqlite3'
             argv = [
@@ -207,6 +207,12 @@ class ModoArquivosOfflineTests(unittest.TestCase):
 
             # relatórios irmãos criados pelo ReportBundle
             relatorio = json.loads(saida.with_suffix('.json').read_text(encoding='utf-8'))
+            self.assertNotIn('direct_ips', relatorio['context'])
+            for arquivo in Path(pasta).glob('saida.*'):
+                for direto in ValidadorFalso.direct_ips:
+                    self.assertNotIn(direto.encode(), arquivo.read_bytes(), arquivo.name)
+            self.assertEqual(relatorio['context']['last_pool']['eligible'], 2)
+            self.assertEqual(relatorio['approved'][0]['exit_ip'], '1.1.1.1')
             self.assertEqual(relatorio['saved'], 1)
             self.assertEqual(len(relatorio['approved']), 1)
             self.assertEqual(relatorio['context']['protocol'], 'http')

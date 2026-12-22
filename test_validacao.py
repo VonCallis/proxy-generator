@@ -64,6 +64,22 @@ class ValidationTests(unittest.TestCase):
         result = validator('8.8.8.8:80', 'http', 170, None)
         self.assertFalse(result.ok)
         self.assertEqual(result.error, 'mesma_saida')
+        self.assertIsNone(result.exit_ip)
+
+    def test_direct_ip_is_absent_from_rejected_proxy_reports(self):
+        validator = Validator(FakeTransport(), direct_ips={'8.8.8.8'})
+        candidate = '1.1.1.1:8080'
+        result = validator(candidate, 'http', 170)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'saida.txt'
+            context = {'protocol': 'http', 'direct_ips': ['8.8.8.8', '2001:db8::1']}
+            with ReportBundle(path, context) as report:
+                report.record(candidate, result, False)
+            self.assertIn('mesma_saida', path.with_suffix('.diagnostico.jsonl').read_text())
+            for file in path.parent.iterdir():
+                data = file.read_bytes()
+                for private in (b'direct_ips', b'8.8.8.8', b'2001:db8::1'):
+                    self.assertNotIn(private, data, file.name)
 
     def test_blocked_target_is_not_approved(self):
         class Blocked(FakeTransport):

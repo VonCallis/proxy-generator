@@ -58,7 +58,8 @@ def write_atomic(path, text, encoding='utf-8'):
 class ReportBundle:
     def __init__(self, path, context, origins=None):
         self.path = Path(path)
-        self.context = context
+        # Descarte também o campo enviado por versões anteriores do motor.
+        self.context = {key: value for key, value in context.items() if key != 'direct_ips'}
         self.origins = origins if origins is not None else {}
         self.approved = []
         self.failures = Counter()

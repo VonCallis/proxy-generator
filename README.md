@@ -243,6 +243,15 @@ Respostas JSON podem ser uma lista de strings `ip:porta` ou de objetos com `ip`/
 
 ## Saída
 
+**Privacidade a partir da versão 1.1.1** — O validador compara em memória o IP da
+conexão direta com a saída de cada proxy. O JSON não inclui mais `direct_ips`.
+Quando as saídas coincidem, o diagnóstico registra `mesma_saida` sem gravar o IP
+observado. Se uma lista incluir o próprio IP da conexão como candidato, ele
+é descartado antes dos testes. Os IPs de saída dos proxies aprovados continuam disponíveis.
+
+A atualização não altera relatórios antigos. Revise os arquivos antes de
+compartilhá-los, especialmente se usou URLs privadas ou proxies com credenciais.
+
 Com `--saida base.txt` (ou o nome padrão `proxies_<protocolo>_<data>_<micros>.txt`):
 
 | Arquivo | Conteúdo |

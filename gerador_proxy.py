@@ -637,7 +637,7 @@ def main():
     except (ValueError, RequestFailure) as exc:
         print(f'erro: {exc}', file=sys.stderr)
         return 1
-    context = {'protocol': protocol, 'target_url': args.alvo, 'expected_text': args.contem, 'max_latency_ms': max_ms, 'confirmations': args.confirmacoes, 'distinct_exits': seen_exits is not None, 'direct_ips': sorted(validator.direct_ips), 'search': args.busca, 'countries': args.paises, 'retry_failure_hours': retry_hours}
+    context = {'protocol': protocol, 'target_url': args.alvo, 'expected_text': args.contem, 'max_latency_ms': max_ms, 'confirmations': args.confirmacoes, 'distinct_exits': seen_exits is not None, 'search': args.busca, 'countries': args.paises, 'retry_failure_hours': retry_hours}
     def remember(candidate, latency):
         if history is not None:
             try:
@@ -682,6 +682,12 @@ def main():
                     expanded=args.busca == 'ampla', refresh_seconds=args.atualizar_minutos * 60, countries=args.paises,
                 )
                 before_filter = len(candidates)
+                # As fontes já entregam [credenciais@]IPv4:porta. Não registre o IP
+                # da conexão nem quando uma lista o inclui como candidato.
+                candidates = [
+                    item for item in candidates
+                    if item.rsplit('@', 1)[-1].rsplit(':', 1)[0] not in validator.direct_ips
+                ]
                 candidates = state.unseen(protocol, candidates, retry_hours)
                 candidates = [candidate for candidate in candidates if candidate not in saved]
                 candidates.sort(key=lambda value: int(bool(origins.get(value)) and all(name.endswith('(protocolo a confirmar)') for name in origins[value])))
